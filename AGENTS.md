@@ -7,7 +7,7 @@
 ## 仓库结构速查
 
 - `启动工作台.bat`：Windows 双击一键启动 3D 验收与调试工作台（调用 `scripts/start_workbench.ps1`，监听 `http://127.0.0.1:8765/`）。
-- `CAD2BIM_Start/cad2bim/`：核心生产建模、几何 QA、模型无关 LLM 适配与本地 3D 评测代码（当前主线 `v0.6`）。
+- `CAD2BIM_Start/cad2bim/`：核心生产建模、几何 QA、模型无关 LLM 适配与本地 3D 评测代码（当前主线 `v0.7.1`）。
 - `CAD2BIM_Start/workbench/`：离线 3D 可视化工作台（HTTP 服务 + Three.js 前端 + 楼梯对照脚本）。
 - `CAD2BIM_Start/preflight.py`：初赛 `submission.zip` 官方格式与可解析三维 `Body` 预检工具。
 - `CAD2BIM_Start/v03/`、`CAD2BIM_Start/explore/`、`CAD2BIM_Start/legacy/v01/`：历史版本与早期原型，保留兼容路径，非必要不改。
@@ -23,7 +23,7 @@
 
 ## 开发与提交前必检
 
-改动代码后，请先在仓库根目录运行一键离线回归测试（共 82 项用例）：
+改动代码后，请先在仓库根目录运行一键离线回归测试（共 92 项用例）：
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_tests.ps1

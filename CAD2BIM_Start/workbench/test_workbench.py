@@ -52,10 +52,11 @@ class WorkbenchTests(unittest.TestCase):
 
     def test_sample_single_cli(self):
         with patch.object(wb.threading, "Thread") as thread:
-            wb.Job().start(dict(self.q, evaluate=True))
+            wb.Job().start(dict(self.q, evaluate=True, envelope_trial=True))
             commands, _ = thread.call_args.kwargs["args"]
             self.assertEqual(len(commands), 1)
             self.assertIn("--eval", commands[0])
+            self.assertIn("--envelope-trial", commands[0])
             self.assertEqual(commands[0][commands[0].index("--case")+1], self.case)
 
     def test_no_reference_as_prediction(self):

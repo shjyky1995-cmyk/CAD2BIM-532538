@@ -1010,6 +1010,7 @@ def extract_slabs_and_foundations(
     beams: List[Dict[str, Any]],
     arch_footprints_by_storey: Dict[str, Polygon],
     stair_voids_by_storey: Dict[str, List[Polygon]],
+    envelope_trial: bool = False,
 ) -> List[Dict[str, Any]]:
     """Extract floor slabs, roof slabs, and foundations/footings (IfcSlab / IfcFooting)."""
     slabs_out: List[Dict[str, Any]] = []
@@ -1183,6 +1184,17 @@ def extract_slabs_and_foundations(
                 thickness = float(Counter(solid_bay_vals).most_common(1)[0][0])
             else:
                 thickness = float(Counter(pos_bay_vals).most_common(1)[0][0])
+
+        if envelope_trial and not is_hollow_floor and slab_type in ("FLOOR", "ROOF"):
+            from cad2bim.envelope import general_depth
+            texts = [row for view in matched_svs if view["view_kind"] in ("struct_slab", "struct_beam_slab")
+                     and not view.get("is_detail") and "空心板" not in view["title"]
+                     for row in clip_view_entities(struct_scan, view, margin_mm=10000)["texts"]]
+            specified = general_depth(texts)
+            if specified and specified != thickness:
+                storey_graph.setdefault("slab_depth_changes", []).append(
+                    dict(level=key, z=z_struct, previous=thickness, specified=specified))
+                thickness = float(specified)
 
         # If this is a basement BASESLAB and struct_foundation explicitly specifies a raft thickness (BPB/筏板 >= 300 mm)
         # at/near this basement elevation, use the real raft thickness and foundation top elevation!

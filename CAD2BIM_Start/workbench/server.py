@@ -92,7 +92,7 @@ def catalog():
     if EXTRA:
         bases["@external"] = EXTRA
     roots, files = {}, {}
-    for name, base in sorted(bases.items(), key=lambda pair: (pair[0] != "v05_final", pair[0])):
+    for name, base in sorted(bases.items(), key=lambda pair: (pair[0] != "v071_final", pair[0] != "v07_release", pair[0] != "v06_final", pair[0])):
         for d in DATA:
             for c in CASES[d]:
                 choices = predictions(base, d, c)
@@ -164,6 +164,8 @@ class Job:
         d, c = identify(q, True)
         live = q.get("live") is True
         args = ["--dataset", d]
+        if q.get("envelope_trial") is True:
+            args.append("--envelope-trial")
         if c != "all":
             args.extend(["--case", c])
         if q.get("evaluate"):

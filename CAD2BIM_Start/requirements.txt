@@ -3,3 +3,4 @@ ifcopenshell==0.9.0.post1
 numpy==2.5.5
 scipy==1.18.1
 shapely==2.1.2
+Pillow==13.0.0

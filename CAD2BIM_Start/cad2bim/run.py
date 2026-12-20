@@ -61,6 +61,9 @@ def main(argv: Optional[List[str]] = None) -> None:
     ap.add_argument("--eval", action="store_true", help="Run independent 8-category 3D evaluation (sample dataset only)")
     ap.add_argument("--eval-report-name", default="eval_3d_report.json", help="Filename for evaluation JSON report")
     ap.add_argument("--no-validate", action="store_true", help="Skip ifcopenshell.validate schema check")
+    ap.add_argument("--stair-experiment", choices=["off","rules","text","vision","replay"], default="off",
+                    help="text/vision send stair details to the configured provider. replay requires a cached vision response in the case output.")
+    ap.add_argument("--envelope-trial", action="store_true", help="Opt-in roof and foundation evidence checks")
     ap.add_argument("--llm-mode", choices=["off","auto","full"], help="Default off; auto calls only on evidence")
     ap.add_argument("--llm-auto-act", action="store_true", help="Allow reversible QA labels only")
     ap.add_argument("--live-llm", action="store_true", help="Enable optional two-stage LLM adapter (requires API key)")
@@ -112,6 +115,7 @@ def main(argv: Optional[List[str]] = None) -> None:
                 llm_mode=args.llm_mode, llm_auto_act=args.llm_auto_act,
                 llm_config=llm_cfg,
                 stair_review=args.stair_review,
+                stair_experiment=args.stair_experiment, envelope_trial=args.envelope_trial,
             )
             results[cid] = summary
             if summary["schema_validation_issues"] == 0:

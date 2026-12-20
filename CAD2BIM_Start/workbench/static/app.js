@@ -128,6 +128,7 @@ function renderQa(a){
     (qa.topology?detail('空间关系 · '+qa.topology.counts.separated_groups+' 组分离候选',
       '<p class="dim">仅筛查疑点。悬挑、独立室外梯及架空区域可能符合图纸。</p>'+pre(qa.topology)):'')+
     (qa.view_decisions?detail('视图依据、桩位及窗高调整',pre({views:qa.view_decisions,piles:qa.pile_candidates,windows:qa.window_adjustments})): '')+
+    (qa.experiments?detail('v0.7 图纸复核与调整记录',pre(qa.experiments)):'')+
     detail('几何检查与重体抑制',pre(gs)+pre(qa.anomalies||[]))+
     detail('DXF 审计',Object.entries(qa.dxf_scan_audit||{}).map(([k,v])=>'<p>'+esc(k)+' · 外参层 '+esc(v.xref_layer_count)+' · 未处理 '+esc(v.unhandled_total)+'</p>'+pre(v)).join(''))+
     detail('建模摘要 · summary.json','<p>'+esc(a.path)+'</p>'+pre(s))
@@ -257,7 +258,7 @@ function download(){
     '## 几何诊断与 DXF 审计',block({schema:s.schema_validation_issues,notes:s.notes,geometry:qa.geometry_sanity,dxf:qa.dxf_scan_audit}),
     '## 楼层统计与来源（楼梯按组）',block(qa.per_storey_coverage||[]),
     '## 空间关系与视图证据',block({topology:qa.topology,views:qa.view_decisions,piles:qa.pile_candidates,windows:qa.window_adjustments}),
-    '## 工程说明与复核标记',block({policy:s.project_policy,tags:s.review_tags}),
+    '## 工程说明与复核标记',block({policy:s.project_policy,tags:s.review_tags,experiments:qa.experiments}),
     '## 楼梯专项与尺寸链',block(s.stair_review||'未开启'),'## 大模型复核',...review.flatMap((st,i)=>['### '+reviewText(st,i).join(' · '),block({gate:st.result,trace:st.trace})])
   ].join('\n\n')
   const link=document.createElement('a')
@@ -280,7 +281,9 @@ async function refresh(prefer){
   await selectCase(prefer?.root)
 }
 async function selectCase(prefer){
-  options('root',available($('dataset').value,$('case').value),prefer||$('root').value)
+  const roots=available($('dataset').value,$('case').value)
+  const best='v071_final'
+  options('root',roots,prefer||$('root').value||(roots.includes(best)?best:undefined))
   await load()
 }
 async function load(){
@@ -327,7 +330,7 @@ async function load(){
   }catch(e){if(rev===revision)$('loading').textContent=e.message}
 }
 $('root').onchange=$('file').onchange=load
-$('dataset').onchange=()=>{const d=$('dataset').value;options('case',catalog.cases[d],$('case').value);selectCase()}
+$('dataset').onchange=()=>{const d=$('dataset').value;options('case',catalog.cases[d],$('case').value);$('root').value='';selectCase()}
 $('case').onchange=()=>selectCase()
 $('reload').onclick=()=>refresh().catch(e=>toast(e.message))
 function runOptions(){
@@ -411,6 +414,7 @@ $('form').onsubmit=async e=>{
   const d=$('runSet').value,c=$('runCase').value
   const q={dataset:d,case:c,out:$('out').value,live:$('mode').value==='live',
     evaluate:d==='sample'&&$('evaluate').checked,package:d==='preliminary'&&c==='all'&&$('package').checked}
+  q.envelope_trial=$('envelopeTrial').checked
   if(q.live)q.llm_mode=$('llmMode').value
   if(q.live)for(const k of ['provider','model','base_url','api_key_env','stairs'])q[k]=$(k).value.trim()
   busy=true;enabled()

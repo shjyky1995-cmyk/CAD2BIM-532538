@@ -36,6 +36,8 @@ def reconstruct_case(
     stair_review: str = 'cross',
     llm_mode: Optional[str] = None,
     llm_auto_act: bool = False,
+    stair_experiment: str = "off",
+    envelope_trial: bool = False,
 ) -> Dict[str, Any]:
     """Automatically reconstruct an 8-category 3D BIM IFC4 model from a CAD problem directory."""
     from cad2bim.policy import project_policy
@@ -116,14 +118,19 @@ def reconstruct_case(
               f"调整 {stair_report['changed']} 组 · {stair_report['elapsed_ms']} ms", flush=True)
 
     # 5b. Structural slabs, roofs & foundations (fuses structural beam bays with architectural footprints & stair voids)
+    slab_views = struct_views
+    if envelope_trial:
+        from cad2bim.envelope import select_foundations
+        slab_views, excluded = select_foundations(struct_views, spec)
     slabs = extract_slabs_and_foundations(
         struct_scan,
-        struct_views,
+        slab_views,
         storey_graph,
         columns,
         beams,
         arch_res["footprints_by_storey"],
         arch_res["stair_voids_by_storey"],
+        envelope_trial=envelope_trial,
     )
 
     model_data = {
@@ -139,6 +146,15 @@ def reconstruct_case(
         "railings": arch_res["railings"],
     }
 
+    trial = {}
+    if stair_experiment != "off":
+        from cad2bim.stair_vision import experiment
+        trial["stairs"] = experiment(model_data, arch_scan, struct_scan, arch_views, master,
+                                     stair_report or {}, odir, stair_experiment, llm_config or LLMConfig())
+    if envelope_trial:
+        from cad2bim.envelope import improve
+        trial["envelope"] = improve(model_data, arch_scan, struct_scan, arch_views, slab_views, master)
+        trial["envelope"]["excluded_foundation_views"] = excluded
     # 5b. Conservative pre-export exact-duplicate body deduplication
     model_data, dup_suppressed = dedup_exact_model_elements(model_data)
 
@@ -166,6 +182,8 @@ def reconstruct_case(
         dw_schedule=dw_schedule,
     )
     qa_report["topology"] = inspect_model(model_data)
+    if trial:
+        qa_report["experiments"] = trial
     qa_report["pile_candidates"] = storey_graph.get("pile_candidates",[])
     qa_report["window_adjustments"] = arch_res.get("window_adjustments",[])
     qa_report["view_decisions"] = [

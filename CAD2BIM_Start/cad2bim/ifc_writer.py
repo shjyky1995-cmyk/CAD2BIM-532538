@@ -82,6 +82,29 @@ def _create_vertical_prism_rep(
     return f.createIfcProductDefinitionShape(None, None, [rep])
 
 
+def _pitched_rep(f, ctx, item):
+    """Extrude a planar polygon in world Z using a local orthonormal profile frame."""
+    import numpy as np
+    a, b, c = item["plane"]
+    depth = float(item["depth_mm"])
+    normal = np.array([-a, -b, 1.0])
+    normal /= np.linalg.norm(normal)
+    u = np.array([1., 0., a])
+    u /= np.linalg.norm(u)
+    v = np.cross(normal, u)
+    frame = np.array([u, v, normal])
+    pts = [(frame @ [x, y, a*x+b*y])[:2] for x,y in item["points"]]
+    ring = _clean_ring(pts)
+    if not ring:
+        return None
+    profile = f.createIfcArbitraryClosedProfileDef("AREA", None, _make_polyline(f, ring))
+    pos = f.createIfcAxis2Placement3D(f.createIfcCartesianPoint((0., 0., float(c-depth))),
+                                     f.createIfcDirection(normal.tolist()), f.createIfcDirection(u.tolist()))
+    solid = f.createIfcExtrudedAreaSolid(profile, pos, f.createIfcDirection(frame[:,2].tolist()), depth)
+    rep = f.createIfcShapeRepresentation(ctx, "Body", "SweptSolid", [solid])
+    return f.createIfcProductDefinitionShape(None, None, [rep])
+
+
 def _create_horizontal_extrusion_rep(
     f: ifcopenshell.file,
     body_ctx,
@@ -245,7 +268,8 @@ def write_ifc_model(
 
     # 2. Beams
     for i, item in enumerate(model_data.get("beams", [])):
-        rep = _create_vertical_prism_rep(f, body_ctx, item["points"], item["z_bot"], item["z_top"])
+        rep = (_pitched_rep(f, body_ctx, item) if "plane" in item else
+               _create_vertical_prism_rep(f, body_ctx, item["points"], item["z_bot"], item["z_top"]))
         if rep is None:
             continue
         ent = new_ent("IfcBeam", f"BM-{i:04d}")
@@ -256,7 +280,8 @@ def write_ifc_model(
 
     # 3. Slabs, Roofs & Foundations
     for i, item in enumerate(model_data.get("slabs", [])):
-        rep = _create_vertical_prism_rep(f, body_ctx, item["points"], item["z_bot"], item["z_top"], item.get("holes", ()))
+        rep = (_pitched_rep(f, body_ctx, item) if "plane" in item else
+               _create_vertical_prism_rep(f, body_ctx, item["points"], item["z_bot"], item["z_top"], item.get("holes", ())))
         if rep is None:
             continue
         stype = item.get("slab_type", "FLOOR")
