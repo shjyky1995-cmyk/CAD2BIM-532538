@@ -89,9 +89,11 @@ flowchart TD
 依赖清单见 `CAD2BIM_Start/requirements.txt`（已补齐 `shapely==2.1.2`）。在项目根目录 `G:\bim大赛` 执行：
 
 ```powershell
-# 运行全部单元与回归测试（cad2bim 40 项 + v03 9 项）
-python CAD2BIM_Start/cad2bim/test_cad2bim.py
-python CAD2BIM_Start/v03/test_v03.py
+# 一键运行全部离线单元测试（共 67 项：cad2bim 40 + workbench 8 + stair_review 10 + v03 9）
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_tests.ps1
+
+# 启动本地 3D 验收与调试工作台（或直接双击根目录 启动工作台.bat）
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\start_workbench.ps1
 
 # 公开样题重建 + 独立 8 类 3D 评测（默认完全离线）
 python CAD2BIM_Start/cad2bim/run.py --dataset sample --out-root CAD2BIM_Start/local/v05_final --eval
@@ -126,3 +128,10 @@ python CAD2BIM_Start/cad2bim/run.py --dataset preliminary --live-llm
 - **样题薄弱项余量**：样题 `005` 楼梯 CAD 平面图二至四层实际绘出 11 踏（12 步×150 mm = 1800 mm）而参考模型沿用 13 踏口径，且 `S10` 梁图图纸明注 `标高20.400` 而参考模型顶部梁偏高，系统遵循忠实于 CAD 原则未做硬编码补偿；样题 `001` 窗幕（.727）与栏杆（.394）核心差值来自参考模型将阳台玻璃栏板归为 `IfcCurtainWall` 而赛题规则归为 `IfcRailing`；样题 `002` 五层 5.35 m 超高层三折双跑楼梯与样题 `003` 首层/屋面面层厚度口径差异仍有通用规则演进空间。
 - **初赛未标注图幅与剪力墙体系**：如初赛 `008` 的 `S01`/`S02` 视口下方缺少主图名（仅目录表列出）、`S03/S07/S10/S13` 仅有少量框架柱且主体为剪力墙结构，离线模式下由 `diagnostics.json` 明确记录为未分类视图与稀疏柱提示，供阶段一在线 LLM 消歧或规则扩展继续跟进。
 - **本地评测器口径**：`evaluator.py` 已修复线程确定性、`*StandardCase` 继承、宿主墙中面回退和局部方向 0.20 m 栏杆补缝，但本地评测仅代表对公开规则的工程近似，最终成绩以天池官方评测环境为准。
+
+## 6　v0.6 演进规划（方案评审中，尚未改模）
+
+- **问题排查底稿（GPT）**：[CAD2BIM_v05_三维问题与修复方案_Gemini复核稿.md](CAD2BIM_v05_三维问题与修复方案_Gemini复核稿.md)（系统梳理 P01–P22 三维空间与规则问题）。
+- **独立复核与大模型协同方案（Gemini，待 GPT 复审）**：[CAD2BIM_v06_独立复核与大模型协同修复方案_供GPT审阅.md](CAD2BIM_v06_独立复核与大模型协同修复方案_供GPT审阅.md)。核心演进方向：
+  1. **确定性底座先止血提分**：修复 P08 基础梁误成板、P05 轴气泡单环拦截、P04 6/6 柱 5× 放大框、P15 无窗号默认窗高 `1800 mm` 污染与数据流对齐、P17 短栏杆阈值冲突、P20 楼梯原生 `dimensions` + 旋转修正并解除 `live_llm` 门控默认离线启用。
+  2. **大模型升级为“L1–L4 四触点模型无关协同架构”**：修复 `llm_review.py`/`pipeline.py` 6 处短板（补齐 `arch_roof`/`arch_interior`/`struct_shear_wall` 枚举、喂入视口内文字与轴网残差、Stage 1 移至 `storey_graph` 构建前、缓存哈希纳入端点、新增 `decision_log.json`），将 LLM 精准用于 **L1 总说明策略结构化（P16/P14/P07–P09）**、**L2 无标题视图与疑似套图消歧（P09/P10/P12）**、**L3 多候选冲突仲裁（P20/P02/P10/P04）**、**L4 拓扑 QA 闭环复核与有界可逆动作（P21/P22）**；坚持“零几何编造、原文引用+确定性硬门禁、离线零退化、三组对照（G0/G1/G2）验净增益”。
