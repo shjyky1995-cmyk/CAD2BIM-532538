@@ -75,13 +75,14 @@
   <label>新建输出目录 · 相对于 CAD2BIM_Start/local<input id="out" type="text" placeholder="留空自动创建 workbench_runs/时间戳_模式"></label>
   <label id="evalLine"><input id="evaluate" type="checkbox"> 同时进行 8 类 3D 评测</label>
   <label id="zipLine"><input id="package" type="checkbox"> 打包 submission.zip 并预检（仅初赛全集）</label>
-  <label>建模模式<select id="mode"><option value="offline">离线纯几何</option><option value="live">开启两阶段大模型</option></select></label>
+  <label>建模模式<select id="mode"><option value="offline">离线几何 + 楼梯尺寸核验</option><option value="live">大模型协同复核</option></select></label>
   <section id="config" hidden>
    <div class="two"><label>Provider<select id="provider"></select></label><label>Model<input id="model" type="text"></label></div>
    <p id="flashInfo" class="dim">DeepSeek V4.1 Flash 1214 · 官方滚动别名 · 主流程高强度思考，楼梯低强度 · JSON 输出</p>
    <label>Base URL<input id="base_url" type="text" autocomplete="off"></label>
    <label>API Key 环境变量名 <span id="keyState"></span><input id="api_key_env" type="text" autocomplete="off" spellcheck="false"></label>
-   <label>楼梯专项复核<select id="stairs"><option value="cross">踏步说明 + 建筑与结构尺寸复核</option><option value="text">仅踏步说明 · 对照实验</option><option value="off">关闭 · 原两阶段流程</option></select></label>
+   <label>调用策略<select id="llmMode"><option value="auto">按需复核</option><option value="full">完整复核</option></select></label>
+   <label>楼梯专项复核<select id="stairs"><option value="cross">踏步说明 + 建筑与结构尺寸复核</option><option value="text">仅踏步说明 · 对照实验</option><option value="off">关闭楼梯专项</option></select></label>
    <p class="dim">有可复核的双跑梯时，专项复核会增加一次请求。图纸证据不足时保留原几何。</p>
    <p class="warn">请勿粘贴密钥。运行将向所选端点发送 CAD 图名、图层摘要和 QA 事实，可能产生费用。仅使用可信地址，公网请用 HTTPS。阶段一对暗柱的判别仍需复核。</p>
   </section>

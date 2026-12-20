@@ -125,6 +125,9 @@ function renderQa(a){
     detail('未分类 '+rows.filter(unknown).length+'　/　未使用 '+(qa.unused_views?.length??'—'),marks(rows.filter(v=>v.reason||unknown(v)))||'无记录')+
     detail('全部视图　'+rows.length+' · 勾选标记问题',marks(rows))+
     detail('逐层统计与视图来源　'+floors.length,'<p class="dim">楼梯按组统计，点开楼层查看来源与梁柱标高。</p>'+floors.map(f=>detail(f.key+'　Z '+f.arch_z_mm+' mm',table(['类别','数量','来源视图'],keys.map(k=>[label(k),f.counts[k],f.view_sources[k]?.join(', ')]))+pre({梁顶:f.beam_top_z_mm,柱段:f.column_z_intervals_mm}))).join(''))+
+    (qa.topology?detail('空间关系 · '+qa.topology.counts.separated_groups+' 组分离候选',
+      '<p class="dim">仅筛查疑点。悬挑、独立室外梯及架空区域可能符合图纸。</p>'+pre(qa.topology)):'')+
+    (qa.view_decisions?detail('视图依据、桩位及窗高调整',pre({views:qa.view_decisions,piles:qa.pile_candidates,windows:qa.window_adjustments})): '')+
     detail('几何检查与重体抑制',pre(gs)+pre(qa.anomalies||[]))+
     detail('DXF 审计',Object.entries(qa.dxf_scan_audit||{}).map(([k,v])=>'<p>'+esc(k)+' · 外参层 '+esc(v.xref_layer_count)+' · 未处理 '+esc(v.unhandled_total)+'</p>'+pre(v)).join(''))+
     detail('建模摘要 · summary.json','<p>'+esc(a.path)+'</p>'+pre(s))
@@ -136,7 +139,7 @@ function renderQa(a){
     save()
   }
 }
-const statusName=s=>({not_called:'离线 · 未调用',skipped_no_ambiguous_views:'无歧义视图 · 跳过',ok:'调用成功',unavailable:'不可用或校验未通过'})[s]||s||'未记录'
+const statusName=s=>({offline:'离线尺寸复核',no_conflict:'没有需要模型裁决的冲突',not_called:'离线 · 未调用',skipped_no_ambiguous_views:'无歧义视图 · 跳过',ok:'调用成功',unavailable:'不可用或校验未通过'})[s]||s||'未记录'
 const stages=['阶段一 · 歧义视图消歧','阶段二 · 几何 QA 复核']
 function reviewText(st,i){
   const r=st.result,t=st.trace,u=r.usage||t.usage||{}
@@ -169,7 +172,9 @@ function stairPanel(a){
     detail('尺寸链、模型选择与拦截结果',pre(r))
 }
 function renderReview(a){
-  $('llm').innerHTML='<p class="dim">耗时含本地处理。离线模式只构造请求，不发送。历史目录可能只保留门禁结果。</p>'+stairPanel(a)+a.stages.map((st,i)=>{
+  $('llm').innerHTML='<p class="dim">耗时含本地处理。离线模式只构造请求，不发送。历史目录可能只保留门禁结果。</p>'+
+    (a.summary.project_policy?detail('L1 工程说明 · '+statusName(a.summary.project_policy.status),pre(a.summary.project_policy)):'')+
+    stairPanel(a)+(a.summary.review_tags?.length?detail('复核标记',pre(a.summary.review_tags)):'')+a.stages.map((st,i)=>{
     const [title,status,...rest]=reviewText(st,i)
     if(st.trace.failure)rest.push(st.trace.failure)
     if(st.trace.finish_reason==='length')rest.push('输出被截断')
@@ -180,6 +185,8 @@ function renderReview(a){
 }
 function mode(a){
   const states=a.stages.map(st=>st.result.status)
+  if(a.summary.llm_mode==='off')return '离线'
+  if(a.summary.project_policy?.status==='unavailable')return '在线部分回退'
   if(a.summary.stair_review?.model==='offline-geometry-control')return '离线规则对照'
   return (a.summary.stair_review?.status==='unavailable'||states.includes('unavailable'))?'在线异常':states.includes('ok')?'在线':states.includes('not_called')?'离线':'未知'
 }
@@ -249,6 +256,8 @@ function download(){
     '## 其他未使用视图',bullets(v.filter(o=>!unknown(o)&&o.reason).map(viewText)),
     '## 几何诊断与 DXF 审计',block({schema:s.schema_validation_issues,notes:s.notes,geometry:qa.geometry_sanity,dxf:qa.dxf_scan_audit}),
     '## 楼层统计与来源（楼梯按组）',block(qa.per_storey_coverage||[]),
+    '## 空间关系与视图证据',block({topology:qa.topology,views:qa.view_decisions,piles:qa.pile_candidates,windows:qa.window_adjustments}),
+    '## 工程说明与复核标记',block({policy:s.project_policy,tags:s.review_tags}),
     '## 楼梯专项与尺寸链',block(s.stair_review||'未开启'),'## 大模型复核',...review.flatMap((st,i)=>['### '+reviewText(st,i).join(' · '),block({gate:st.result,trace:st.trace})])
   ].join('\n\n')
   const link=document.createElement('a')
@@ -402,6 +411,7 @@ $('form').onsubmit=async e=>{
   const d=$('runSet').value,c=$('runCase').value
   const q={dataset:d,case:c,out:$('out').value,live:$('mode').value==='live',
     evaluate:d==='sample'&&$('evaluate').checked,package:d==='preliminary'&&c==='all'&&$('package').checked}
+  if(q.live)q.llm_mode=$('llmMode').value
   if(q.live)for(const k of ['provider','model','base_url','api_key_env','stairs'])q[k]=$(k).value.trim()
   busy=true;enabled()
   try{

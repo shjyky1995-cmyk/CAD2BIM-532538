@@ -175,8 +175,11 @@ class Job:
                 raise ValueError("打包和预检需要初赛全集")
             args.append("--zip")
         if live:
-            args += model_args(q)
-            mode = q.get("stairs", "off")
+            policy = q.get("llm_mode", "auto")
+            if policy not in ("auto","full"):
+                raise ValueError("调用策略无效")
+            args += model_args(q) + ["--llm-mode",policy]
+            mode = q.get("stairs", "cross")
             if mode not in ("off", "text", "cross"):
                 raise ValueError("楼梯复核模式无效")
             args.extend(["--stair-review",mode])

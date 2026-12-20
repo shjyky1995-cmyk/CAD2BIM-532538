@@ -46,7 +46,7 @@ def main():
          patch.object(pipeline, "disambiguate_ambiguous_views", offline(stage1)), \
          patch.object(pipeline, "run_optional_review", offline(stage2)):
         run.main(["--dataset", "sample", "--case", args.case, "--out-root", str(root), "--eval",
-                  "--live-llm", "--stair-review", "cross", "--llm-provider", "openai_compat",
+                  "--llm-mode", "off", "--stair-review", "cross", "--llm-provider", "openai_compat",
                   "--llm-model", "offline-geometry-control"])
 
 
