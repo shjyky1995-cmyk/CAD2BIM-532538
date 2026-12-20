@@ -1,6 +1,8 @@
 # CAD2BIM（天池 532538：基于 CAD 图纸的 BIM 重建）
 
-第二届国际工程智能大赛 · 工程智能图模 CAD+ 赛道参赛代码仓库。核心架构为 **确定性 CAD 几何引擎 + 确定性几何 QA + 模型无关的双阶段 LLM 适配层 + 本地离线 3D 验收工作台**。
+第二届国际工程智能大赛 · 工程智能图模 CAD+ 赛道参赛代码仓库。核心架构为 **确定性 CAD 几何引擎 + 确定性几何 QA + 模型无关的条款、视图、楼梯与 QA 复核 + 本地离线 3D 验收工作台**。
+
+当前版本 **v0.6**。参见 [修订复审与变更记录](docs/CAD2BIM_v06_修订复审与变更记录.md)。离线模式默认核验楼梯尺寸，在线模式需要单独开启。
 
 ## 一键打开 3D 工作台
 
@@ -32,7 +34,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\start_workbenc
 │   └── CAD2BIM_Flash1214_楼梯复核与实测.md
 ├── scripts/                        # 启动、测试与环境辅助脚本
 │   ├── start_workbench.ps1         # 工作台 PowerShell 启动脚本
-│   ├── run_tests.ps1               # 一键运行全部 67 项离线单元测试
+│   ├── run_tests.ps1               # 一键运行全部 82 项离线单元测试
 │   ├── 配置DeepSeek.ps1            # 将 DEEPSEEK_API_KEY 写入 Windows 用户环境变量
 │   └── 检查DeepSeek.ps1            # 检查环境变量是否已配置（不回显密钥）
 └── CAD2BIM_Start/                  # 核心代码与工具（目录名保留以兼容所有相对路径）
@@ -58,7 +60,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\start_workbenc
 python -m pip install -r CAD2BIM_Start/requirements.txt
 ```
 
-### 2. 运行全部离线测试（67 项）
+### 2. 运行全部离线测试（82 项）
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_tests.ps1
@@ -68,10 +70,10 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\run_tests.ps1
 
 ```powershell
 # 公开样题 001-005 离线建模 + 本地 3D 评测
-python -X utf8 CAD2BIM_Start/cad2bim/run.py --dataset sample --out CAD2BIM_Start/local/exp_sample --eval
+python -X utf8 CAD2BIM_Start/cad2bim/run.py --dataset sample --out-root CAD2BIM_Start/local/exp_sample --eval
 
 # 初赛 001-010 离线建模 + 打包 submission.zip
-python -X utf8 CAD2BIM_Start/cad2bim/run.py --dataset preliminary --out CAD2BIM_Start/local/exp_prelim --package
+python -X utf8 CAD2BIM_Start/cad2bim/run.py --dataset preliminary --out-root CAD2BIM_Start/local/exp_prelim --zip
 
 # 官方提交包预检
 python -X utf8 CAD2BIM_Start/preflight.py CAD2BIM_Start/local/exp_prelim/preliminary/submission.zip
@@ -88,6 +90,6 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\检查DeepSeek
 
 ## Git 协作约定
 
-1. `main` 分支保持随时可运行、67 项离线测试全绿。
+1. `main` 分支保持随时可运行、82 项离线测试全绿。
 2. 新功能或修复请另建分支开发（例如 `git checkout -b fix/stair-dimensions`），自测通过后再合并回 `main`。
 3. 严禁 `git add -f` 强行提交 `AI4E-2026-*`、`downloads/`、`CAD2BIM_Start/local/`、`.ifc`、`.dxf`、`.zip` 或任何密钥文件。
