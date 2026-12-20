@@ -62,14 +62,14 @@ def main(argv: Optional[List[str]] = None) -> None:
     ap.add_argument("--eval-report-name", default="eval_3d_report.json", help="Filename for evaluation JSON report")
     ap.add_argument("--no-validate", action="store_true", help="Skip ifcopenshell.validate schema check")
     ap.add_argument("--live-llm", action="store_true", help="Enable optional two-stage LLM adapter (requires API key)")
-    ap.add_argument("--stair-review", choices=["off", "text", "cross"], default="off",
-                    help="Optional live stair detail selection and dimension chain verification")
+    ap.add_argument("--stair-review", choices=["off", "text", "cross"], default="cross",
+                    help="Verify stair dimensions offline by default, optionally arbitrate conflicts online")
     ap.add_argument("--llm-provider", default=None, help="LLM provider preset (deepseek|qwen|zhipu|moonshot|openai_compat)")
     ap.add_argument("--llm-model", default=None, help="Override LLM model name")
     ap.add_argument("--llm-url", default=None, help="Override OpenAI-compatible chat/completions URL")
     ap.add_argument("--llm-api-key-env", default=None, help="Override environment variable holding API key")
     ap.add_argument("--zip", action="store_true", help="Build flat submission.zip when all expected cases succeed")
-    ap.add_argument("--out-root", type=Path, default=START_DIR / "local" / "v05")
+    ap.add_argument("--out-root", type=Path, default=START_DIR / "local" / "v06")
     ap.add_argument("--cache-dir", type=Path, default=START_DIR / "local" / "cad2bim_cache")
     args = ap.parse_args(argv)
 

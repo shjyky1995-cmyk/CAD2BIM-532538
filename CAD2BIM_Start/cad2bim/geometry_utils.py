@@ -166,7 +166,7 @@ def clip_view_entities(scan: Dict[str, Any], view: Dict[str, Any], margin_mm: fl
             }
         )
 
-    return {
+    result = {
         "segments": segments,
         "closed_polys": closed_polys,
         "open_polys": open_polys,
@@ -179,6 +179,13 @@ def clip_view_entities(scan: Dict[str, Any], view: Dict[str, Any], margin_mm: fl
         "inserts": inserts,
         "grid_bbox_global": view["grid_bbox_global"],
     }
+    excluded = tuple(b["handle"] + "/" for b in view.get("excluded_insets", []))
+    if excluded:
+        for key, entities in result.items():
+            if key != "grid_bbox_global":
+                result[key] = [row for row in entities if not
+                               (row["handle"] if isinstance(row,dict) else row[-1]).startswith(excluded)]
+    return result
 
 
 def pair_parallel_segments(

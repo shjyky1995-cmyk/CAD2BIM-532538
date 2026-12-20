@@ -271,7 +271,7 @@ def build_storey_graph(
     roof_views: List[Dict[str, Any]] = []
     penthouse_views: List[Dict[str, Any]] = []
     for av in arch_views:
-        if av["view_kind"] in ("arch_stair_detail", "site", "detail", "diagram", "unknown"):
+        if av["view_kind"] in ("arch_stair_detail", "arch_interior", "site", "detail", "diagram", "unknown"):
             continue
         if av["view_kind"] == "arch_roof" or any(n in av["named_levels"] for n in ("屋顶", "屋面")):
             roof_views.append(av)

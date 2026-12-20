@@ -56,5 +56,34 @@ class PrecisionTests(unittest.TestCase):
         self.assertEqual(op["height_mm"],1800)
 
 
+class DrawingTests(unittest.TestCase):
+    def test_measure_override_and_rotation(self):
+        from cad2bim.stair_review import dimension_rows
+        dim = dict(text="280x8=2240",handle="D",text_pos=(100,200),layer="DIM",measurement=2240)
+        info=dict(verified=0,rejected=[])
+        rows=dimension_rows(dict(texts=[],dimensions=[dim,dict(dim,measurement=1960)]),90,info)
+        self.assertEqual((len(rows),len(info["rejected"])),(1,1))
+        self.assertAlmostEqual(rows[0][1],-200)
+        self.assertAlmostEqual(rows[0][2],100)
+
+    def test_outside_block_requires_detail_caption(self):
+        from cad2bim.view_evidence import inset_blocks
+        view=dict(origin=(0,0),rotation_deg=0,grid_bbox_global=[0,0,20000,10000])
+        item=dict(xscale=2,yscale=2,handle="H",name="detail",bbox=[-8000,-6000,-3000,-3000])
+        scan=dict(texts=[("门窗大样图",-4500,-7000)], inserts=[item,dict(item,name="$WINLIB2D$"),
+                dict(item,bbox=[3000,3000,5000,5000])])
+        self.assertEqual([v["block"] for v in inset_blocks(scan,view)],["detail"])
+        scan["texts"]=[]
+        self.assertEqual(inset_blocks(scan,view),[])
+
+    def test_roof_requires_closed_lines(self):
+        from cad2bim.view_evidence import drainage_outline
+        pts=list(box(0,0,20000,10000).exterior.coords)
+        cl=dict(grid_bbox_global=[0,0,20000,10000],segments=[(*a,*b,"A-ROOF") for a,b in zip(pts,pts[1:])])
+        self.assertEqual(drainage_outline(cl).area,200e6)
+        cl["segments"].pop()
+        self.assertIsNone(drainage_outline(cl))
+
+
 if __name__ == "__main__":
     unittest.main()

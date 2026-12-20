@@ -8,6 +8,7 @@ import time
 
 from shapely.geometry import box
 from cad2bim import llm_review as llm
+from cad2bim.views import rotate_xy
 
 
 def formula(text):
@@ -94,11 +95,34 @@ def stair_table(scan):
     return rows
 
 
-def evidence(arch, struct, master):
+def dimension_rows(scan, rotation, audit):
+    """Use entity measurements in drawing units, never infer scale from a disagreement."""
+    rows = [(t[0], *rotate_xy(*t[1:3], rotation), *t[3:]) for t in scan["texts"]]
+    for d in scan.get("dimensions", []):
+        text = d.get("text", "").strip()
+        f = formula(text)
+        if not f:
+            continue
+        measure = d.get("measurement")
+        pos = d.get("text_pos") or d.get("defpoint")
+        if (not pos or d.get("dimtype", 0) not in (0,1) or not measure or not math.isfinite(measure)
+                or abs(measure-f["total"]) > 20):
+            audit["rejected"].append(dict(handle=d["handle"], text=text, measurement=measure))
+            continue
+        audit["verified"] += 1
+        rows.append((text, *rotate_xy(*pos, rotation), 0, 0, d["layer"], d["handle"]))
+    return rows
+
+
+def evidence(arch, struct, master, audit=None):
     facts = []
     for source, scan in (("建筑",arch),("结构",struct)):
-        texts = scan["texts"]
-        titles = [t for t in texts if "楼梯" in t[0] and re.search("平面图|剖面|大样图",t[0]) and len(t[0])<32]
+        info = dict(verified=0, rejected=[])
+        texts = dimension_rows(scan, master.get("rotation_deg", 0), info)
+        if audit is not None:
+            audit[source] = info
+        titles = [t for t in texts if re.search(r"楼电?梯|楼电|楼梯间|梯段|LT[- ]?\d",t[0],re.I)
+                  and re.search("平面|剖面|大样|详图",t[0]) and len(t[0])<32]
         for t in texts:
             f = formula(t[0])
             if not f:
@@ -269,9 +293,10 @@ def patch_stair(st, choice, rails, voids):
     return True
 
 
-def review_stairs(out_dir, arch, struct, master, result, config, mode, transport=None):
+def review_stairs(out_dir, arch, struct, master, result, config, mode, transport=None, *, live=None):
     started=time.monotonic()
-    facts=evidence(arch,struct,master)
+    audit = {}
+    facts=evidence(arch,struct,master,audit)
     groups=defaultdict(list)
     for i,st in enumerate(result["stairs"]):
         opts=match(st,facts,mode)
@@ -279,7 +304,7 @@ def review_stairs(out_dir, arch, struct, master, result, config, mode, transport
             a=st["flights"][0]
             k=(a["z_top"]-a["z_bot"],tuple((o["run_id"],o["rise_id"]) for o in opts))
             groups[k].append(i)
-    schedule=stair_table(struct)
+    schedule=stair_table(dict(texts=dimension_rows({"texts":struct["texts"]},master.get("rotation_deg",0),{})))
     pool={}
     for (height,pairs),indices in groups.items():
         for rid,hid in pairs:
@@ -297,7 +322,27 @@ def review_stairs(out_dir, arch, struct, master, result, config, mode, transport
                 pool[f"C{len(pool)}"]["structural_treads"] = sorted({r["tread"] for r in schedule
                        if abs(r["height"]-height)<2 and r["risers"]==facts[rid]["count"]+1})
     report=dict(mode=mode,status="skipped_no_verified_dimensions",model=config.model,accepted=[],rejected=[],usage={})
-    if pool:
+    report["native_dimensions"] = audit
+    # Explicit live=False/True uses the same deterministic solution before any optional arbitration.
+    if live is not None:
+        report["status"] = "offline" if not live else "no_conflict"
+        report["model"] = config.model if live else "offline-geometry-control"
+        report["unique"] = []
+        for key,item in list(pool.items()):
+            i = item["indices"][0]
+            if len(match(result["stairs"][i],facts,mode)) != 1:
+                continue
+            for idx in item["indices"]:
+                st=result["stairs"][idx]
+                opt, = match(st,facts,mode)
+                old=math.dist(st["flights"][0]["p0"],st["flights"][0]["p1"])
+                changed=patch_stair(st,opt,result["railings"],result["stair_voids_by_storey"].setdefault(st["storey"],[]))
+                report["unique"].append(dict(stair=idx,storey=st["storey"],view=st["view_id"],changed=changed,
+                    previous_mm=round(old,2),run=facts[opt["run_id"]]["text"],rise=facts[opt["rise_id"]]["text"],
+                    sources=opt["sources"],chain=opt["chain"],choice={"id":key,"reason":"唯一尺寸链"}))
+            del pool[key]
+        report["conflict_groups"] = len(set(tuple(v["indices"]) for v in pool.values()))
+    if pool and live is not False:
         relevant={o[key] for o in pool.values() for key in ("run_id","rise_id")}
         packet=dict(dimensions={k:{key:v for key,v in f.items() if key!="chains"} for k,f in facts.items() if k in relevant},
                     candidates={k:{a:b for a,b in v.items() if a not in ("indices","option")} for k,v in pool.items()})
@@ -341,6 +386,10 @@ def review_stairs(out_dir, arch, struct, master, result, config, mode, transport
             for i,rows in votes.items():
                 st=trial[i]
                 opts=match(st,facts,mode)
+                if live and len(rows)==1:
+                    item=pool[rows[0]["id"]]
+                    opts=[o for o in opts if (o["run_id"],o["rise_id"])==(item["run_id"],item["rise_id"])
+                          and o["chain"] is not None]
                 if len(rows)!=1 or len(opts)!=1:
                     report["rejected"].append(dict(stair=i,reason="ambiguous_dimensions"))
                     continue
@@ -356,9 +405,10 @@ def review_stairs(out_dir, arch, struct, master, result, config, mode, transport
             result.update(stairs=trial,railings=rails,stair_voids_by_storey=voids)
         except Exception as exc:
             report.update(status="unavailable",error=type(exc).__name__,accepted=[])
+    report["accepted"] = report.pop("unique", []) + report["accepted"]
     report["elapsed_ms"]=round((time.monotonic()-started)*1000)
     report["changed"]=sum(r["changed"] for r in report["accepted"])
-    secret=llm.read_api_key(config.api_key_env) if transport is None else ""
+    secret=llm.read_api_key(config.api_key_env) if live is not False and transport is None else ""
     text=llm.redact_secrets(json.dumps(report,ensure_ascii=False,indent=2),secret)
     (out_dir/"stair_review.json").write_text(text,encoding="utf-8")
     return json.loads(text)

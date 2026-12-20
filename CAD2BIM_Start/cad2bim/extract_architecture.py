@@ -2523,6 +2523,11 @@ def extract_architecture_all_storeys(
         if standalone_cws:
             openings = openings + standalone_cws
         footprint = _compute_arch_footprint(wall_strips, openings)
+        if enabled("P12") and v.get("classification") == "drainage_and_roof_level":
+            from cad2bim.view_evidence import drainage_outline
+            outline = drainage_outline(clipped)
+            if outline is not None:
+                footprint = outline if footprint is None else footprint.union(outline)
         res = {"clipped": clipped, "wall_strips": wall_strips, "openings": openings, "footprint": footprint}
         view_cache[key] = res
         return res

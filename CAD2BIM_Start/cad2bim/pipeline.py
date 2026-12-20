@@ -33,7 +33,7 @@ def reconstruct_case(
     validate_schema: bool = True,
     live_llm: bool = False,
     llm_config: Optional[LLMConfig] = None,
-    stair_review: str = 'off',
+    stair_review: str = 'cross',
 ) -> Dict[str, Any]:
     """Automatically reconstruct an 8-category 3D BIM IFC4 model from a CAD problem directory."""
     t0 = time.time()
@@ -65,6 +65,8 @@ def reconstruct_case(
     storey_graph = build_storey_graph(
         arch_scan, struct_scan, arch_views, struct_views, arch_non_plan, spec, master["rotation_deg"]
     )
+    from cad2bim.view_evidence import enrich_views
+    enrich_views(arch_scan, struct_scan, arch_views, struct_views, storey_graph)
     dw_schedule = parse_door_window_schedule(arch_scan)
 
     # 3b. Optional Stage-1 evidence-gated semantic disambiguation for ambiguous views (offline by default)
@@ -79,6 +81,11 @@ def reconstruct_case(
         config=llm_config,
     )
 
+    # Re-bind from the verified view set. Preliminary graph is only a validation context.
+    storey_graph = build_storey_graph(
+        arch_scan, struct_scan, arch_views, struct_views, arch_non_plan, spec, master["rotation_deg"]
+    )
+
     # 4. Structural vertical/framing extraction FIRST (columns & beams have zero arch dependency and enable
     #    cross-discipline architecture-structure clash avoidance such as window-head-to-beam-soffit alignment!)
     columns, struct_notes = extract_columns(struct_scan, arch_scan, struct_views, arch_views, storey_graph)
@@ -88,10 +95,10 @@ def reconstruct_case(
     arch_res = extract_architecture_all_storeys(arch_scan, arch_views, storey_graph, dw_schedule, struct_beams=beams)
 
     stair_report = None
-    if live_llm and stair_review in ("text", "cross"):
+    if stair_review in ("text", "cross"):
         from cad2bim.stair_review import review_stairs
         stair_report = review_stairs(odir, arch_scan, struct_scan, master, arch_res,
-                                     llm_config or LLMConfig(), stair_review)
+                                     llm_config or LLMConfig(), stair_review, live=live_llm)
         print(f"[{cid}] 楼梯 {stair_review} · {stair_report['status']} · "
               f"调整 {stair_report['changed']} 组 · {stair_report['elapsed_ms']} ms", flush=True)
 
@@ -145,6 +152,9 @@ def reconstruct_case(
         dup_suppressed=dup_suppressed,
         dw_schedule=dw_schedule,
     )
+    qa_report["view_decisions"] = [
+        {k:v.get(k) for k in ("id","classification","local_levels","xrefs","excluded_insets","max_grid_residual_mm")}
+        for v in arch_views+struct_views if v.get("classification") or v.get("excluded_insets") or v.get("xrefs")]
     (odir / "diagnostics.json").write_text(json.dumps(qa_report, indent=2, ensure_ascii=False), encoding="utf-8")
 
     summary: Dict[str, Any] = {
