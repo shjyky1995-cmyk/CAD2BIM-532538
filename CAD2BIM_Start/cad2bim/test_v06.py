@@ -85,5 +85,82 @@ class DrawingTests(unittest.TestCase):
         self.assertIsNone(drainage_outline(cl))
 
 
+class ReviewTests(unittest.TestCase):
+    def test_dimension_style_scale(self):
+        from cad2bim.stair_review import dimension_rows
+        dim = dict(text="150x15=2250",handle="D",text_pos=(100,200),layer="DIM",measurement=4500)
+        info = dict(verified=0,rejected=[])
+        dimension_rows(dict(texts=[],dimensions=[dim,dict(dim,dimlfac=.5)]),0,info)
+        self.assertEqual((info["verified"],len(info["rejected"])),(1,1))
+
+    def test_frame_z_does_not_redefine_roof(self):
+        from cad2bim.extract_structure import _resolve_storey_z_for_view
+        view=dict(named_levels=["屋面"],elevations_mm=[],frame_z_mm=18000)
+        graph=dict(storeys=[dict(is_roof=True,struct_z_mm=15000)])
+        self.assertEqual(_resolve_storey_z_for_view(view,graph),[18000])
+        self.assertFalse(view["elevations_mm"])
+
+    def test_separation_is_three_dimensional(self):
+        from cad2bim.topology import separated
+        self.assertEqual(separated([[0,0,0,1,1,10],[0,0,60,1,1,90],[0,0,141,1,1,200]]),[[2]])
+
+    def test_contact_review(self):
+        from cad2bim.topology import inspect_model
+        b=dict(points=[(0,0),(200,0),(200,200),(0,200)],z_bot=0,z_top=1000)
+        beam=dict(b,p0=(100,100),p1=(5000,100),z_bot=800)
+        r=inspect_model(dict(columns=[b],beams=[beam],slabs=[dict(b,storey="FDN",z_bot=-400,z_top=0)]))
+        self.assertEqual(r["loose_beam_ends"],["BM-0000/p1"])
+        self.assertEqual(r["unverified_column_bases"],[])
+
+    def test_endpoint_isolation(self):
+        from cad2bim.llm_review import LLMConfig,request_hash
+        key=request_hash(LLMConfig(),{})
+        for alt in (LLMConfig(provider="other"),LLMConfig(base_url="https://example.invalid/")):
+            self.assertNotEqual(key,request_hash(alt,{}))
+
+    def test_policy_offline_and_untrusted_response(self):
+        import tempfile
+        from cad2bim.policy import project_policy
+        from cad2bim.llm_review import LLMConfig
+        notes={"texts":[("除首层外，窗台低于900的设栏杆",),("地址 12345678900",)]}
+        with tempfile.TemporaryDirectory() as tmp:
+            args=(Path(tmp),"",notes,notes,LLMConfig())
+            off=project_policy(*args,"off",lambda _:self.fail("network"))
+            rule=off["rules"]["low_sill_rules"][0]
+            self.assertTrue(rule["exclude_f1"])
+            self.assertEqual(rule["threshold_mm"],900)
+            def timeout(_):
+                raise TimeoutError()
+            def bad(text):
+                return lambda _:dict(choices=[dict(message=dict(content=text))])
+            for transport in (timeout,bad('bad json'),bad('{"citations":[{"id":"Q1","quote":"伪造"}]}')):
+                result=project_policy(*args,"auto",transport)
+                self.assertEqual(result["status"],"unavailable")
+                self.assertEqual(result["rules"],off["rules"])
+
+    def test_no_actions_on_unknown_groups(self):
+        from cad2bim.llm_review import validate_review_response
+        packet={"facts":[{"id":"T1"}]}
+        for key,op in [("T1","move"),("T2","request_human_review")]:
+            with self.assertRaises(ValueError):
+                validate_review_response(dict(findings=[],actions=[dict(id=key,action=op)]),packet)
+        valid=dict(findings=[],actions=[dict(id="T1",action="request_human_review")])
+        self.assertEqual(validate_review_response(valid,packet),valid)
+
+    def test_no_rebinding_from_wrong_plan(self):
+        from cad2bim.llm_review import validate_and_verify_view_proposals
+        base=dict(view_id="A",discipline="architecture",registered=True,axis_count=[4,4],
+                  top_layers=[["A-ROOF",80]],levels=[9000],local_texts=["屋面"],grid_error=0)
+        packet=dict(storeys=[dict(arch_z_mm=9000)],drawing_catalog_clues=["屋面"])
+        answer=dict(proposals=[dict(view_id="A",view_kind="arch_roof",floors=[],elevations_mm=[9000],
+                                    evidence="屋面",confidence=.95)])
+        for changes in (dict(grid_error=51),dict(xrefs=["18F"]),dict(levels=[]),
+                        dict(top_layers=[["A-FIXT",200]]),dict(local_texts=[])):
+            packet["ambiguous_views"]=[dict(base,**changes)]
+            self.assertFalse(validate_and_verify_view_proposals(answer,packet)[0])
+        packet["ambiguous_views"]=[base]
+        self.assertTrue(validate_and_verify_view_proposals(answer,packet)[0])
+
+
 if __name__ == "__main__":
     unittest.main()

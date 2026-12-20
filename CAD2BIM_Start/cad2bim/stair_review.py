@@ -104,6 +104,8 @@ def dimension_rows(scan, rotation, audit):
         if not f:
             continue
         measure = d.get("measurement")
+        if measure is not None:
+            measure *= d.get("dimlfac", 1.0)
         pos = d.get("text_pos") or d.get("defpoint")
         if (not pos or d.get("dimtype", 0) not in (0,1) or not measure or not math.isfinite(measure)
                 or abs(measure-f["total"]) > 20):
@@ -217,7 +219,8 @@ def match(st, facts, mode):
             supported = {v["source"] for v in facts.values() if v["kind"]=="run" and
                          v["count"]==r["count"] and v["total"]==r["total"]}
             # A and B have the same candidates. A retains the plan landing, B verifies the axis chain.
-            if mode=="cross" and not anchors and (r["chains"] or (len(supported)<2 and abs(old_run-r["total"])>5)):
+            # Matching arithmetic in two disciplines does not locate the same stairwell.
+            if mode=="cross" and not anchors and (r["chains"] or abs(old_run-r["total"])>5):
                 continue
             if mode=="cross" and len({tuple(c["interval"]) for c in anchors}) > 1:
                 continue
@@ -339,7 +342,8 @@ def review_stairs(out_dir, arch, struct, master, result, config, mode, transport
                 changed=patch_stair(st,opt,result["railings"],result["stair_voids_by_storey"].setdefault(st["storey"],[]))
                 report["unique"].append(dict(stair=idx,storey=st["storey"],view=st["view_id"],changed=changed,
                     previous_mm=round(old,2),run=facts[opt["run_id"]]["text"],rise=facts[opt["rise_id"]]["text"],
-                    sources=opt["sources"],chain=opt["chain"],choice={"id":key,"reason":"唯一尺寸链"}))
+                    sources=opt["sources"],chain=opt["chain"],structural_treads=item.get("structural_treads",[]),
+                    choice={"id":key,"reason":"唯一尺寸链"}))
             del pool[key]
         report["conflict_groups"] = len(set(tuple(v["indices"]) for v in pool.values()))
     if pool and live is not False:
@@ -356,6 +360,10 @@ def review_stairs(out_dir, arch, struct, master, result, config, mode, transport
                 '核算run_id和rise_id的乘法及半层高，踏步与踢面数量配套且层高吻合时选用标注。每个候选只返回一次。严格输出JSON {"choices":[{"id":"候选ID","reason":"简短中文依据"}]}，无则空列表。')
         body=dict(model=config.model,**llm.generation_options(config),response_format={"type":"json_object"},
                   messages=[{"role":"system","content":prompt},{"role":"user","content":json.dumps(packet,ensure_ascii=False)}])
+        if live:
+            body["messages"][0]["content"] += (
+                '每个冲突最多选一项。每个选项必须另附 quote 字段，逐字复制对应 run_id 的 text，不能编造。'
+                '缺少区分同梯井的证据时不要选。')
         if config.provider=="deepseek" and config.model=="deepseek-flash":
             body["reasoning_effort"]="low"
         (out_dir/"stair_request.json").write_text(json.dumps(body,ensure_ascii=False,indent=2),encoding="utf-8")
@@ -371,6 +379,12 @@ def review_stairs(out_dir, arch, struct, master, result, config, mode, transport
             chosen=set()
             votes=defaultdict(list)
             for vote in choices:
+                if live:
+                    if not isinstance(vote,dict) or not isinstance(vote.get("id"),str) or vote["id"] not in pool:
+                        raise ValueError("unknown candidate")
+                    if vote.get("quote") != facts[pool[vote["id"]]["run_id"]]["text"]:
+                        raise ValueError("unverified dimension citation")
+                    vote = {k:v for k,v in vote.items() if k!="quote"}
                 if not (isinstance(vote,dict) and set(vote)=={"id","reason"} and isinstance(vote["id"],str)
                         and vote["id"] in pool and isinstance(vote["reason"],str) and 0<len(vote["reason"])<=500):
                     report["rejected"].append("invalid_choice")
@@ -379,6 +393,8 @@ def review_stairs(out_dir, arch, struct, master, result, config, mode, transport
                 chosen.add(vote["id"])
                 for i in pool[vote["id"]]["indices"]:
                     votes[i].append(vote)
+            if live and report["rejected"]:
+                raise ValueError("unsafe choice set")
             report["not_selected"]=sorted(set(pool)-chosen)
             trial=deepcopy(result["stairs"])
             rails=deepcopy(result["railings"])

@@ -189,6 +189,10 @@ def _resolve_storey_z_for_view(view: Dict[str, Any], storey_graph: Dict[str, Any
     if view["elevations_mm"]:
         return sorted(set(view["elevations_mm"]))
 
+    # A local roof frame must never feed back into inference of the main roof.
+    if view.get("frame_z_mm") is not None:
+        return [view["frame_z_mm"]]
+
     # Ground tie beams (地梁 / 基础梁) without explicit elevation sit near base of F1 (or foundation top)
     if view.get("is_ground_beam"):
         f1_s = by_fl.get(1)
@@ -1486,6 +1490,11 @@ def extract_slabs_and_foundations(
 
         # (c) Circular piles / drilled shafts / round footings drawn as DXF CIRCLE entities on foundation layers
         for cx, cy, r, layer, h in clipped["circles"]:
+            if (enabled("P07") and "桩" in layer and "尺寸" in layer and 250 <= r <= 1500
+                    and any(cpt.distance(Point(cx,cy))<=100 for cpt in ground_col_pts)):
+                storey_graph.setdefault("pile_candidates",[]).append(dict(view=sv["id"], handle=h,
+                    center=[cx,cy],radius_mm=r,status="needs_verified_depth"))
+                continue
             if _RE_FDN_EXCLUDE.search(layer) or _RE_COL_LAYER.search(layer) or foundation_beam(layer):
                 continue
             if _RE_FDN_LAYER.search(layer) and 250.0 <= r <= 3000.0:

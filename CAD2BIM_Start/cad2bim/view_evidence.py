@@ -1,5 +1,4 @@
 """Local CAD evidence for view classification, detail exclusion and roof geometry."""
-import math
 import re
 from collections import Counter
 
@@ -88,10 +87,11 @@ def enrich_views(arch, struct, av, sv, graph):
                 continue
             candidates = [z for z,n in v.get("local_levels",{}).items() if n>=2 and roof-250<=z<=pent]
             if len(candidates)==1:
-                v.update(elevations_mm=candidates, classification="explicit_frame_level")
+                v.update(frame_z_mm=candidates[0], classification="explicit_frame_level")
             elif not candidates and any(box(*r["grid_bbox_global"]).buffer(50).covers(
                     box(*v["grid_bbox_global"])) for r in high_roofs):
-                v.update(elevations_mm=[pent-graph["finish_delta_mm"]], classification="upper_roof_frame")
+                # An upper architectural level alone does not prove every beam in this view is high.
+                v.update(frame_candidate_mm=pent-graph["finish_delta_mm"], classification="unverified_upper_roof_frame")
             else:
                 v["classification"]="unresolved_frame_level"
 

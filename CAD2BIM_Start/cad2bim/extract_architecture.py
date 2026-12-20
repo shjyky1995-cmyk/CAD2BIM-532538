@@ -1829,7 +1829,7 @@ def _extract_stairs_and_stair_railings(
                     r_specs.append((f2_p0, f2_p1, f2_inner, c, s, 1, False))
                 else:
                     r_specs.append((f1_p0, f1_p1, f1_inner, c, s, 0, False))
-                joint = inner_in if enabled("P17") else 10.0
+                joint = inner_in if enabled("P17") and well_gap - 20 < 150 else 10.0
                 landing_rail_spec = (
                     (round((f_left["u_hi"] + joint) * c - (v_hi if start_at_vlo else v_lo) * s, 2), round((f_left["u_hi"] + joint) * s + (v_hi if start_at_vlo else v_lo) * c, 2)),
                     (round((f_right["u_lo"] - joint) * c - (v_hi if start_at_vlo else v_lo) * s, 2), round((f_right["u_lo"] - joint) * s + (v_hi if start_at_vlo else v_lo) * c, 2)),
@@ -2507,6 +2507,8 @@ def extract_architecture_all_storeys(
     plan_rail_h = rail_spec["plan_rail_h_mm"]
     win_rail_h = rail_spec["window_rail_h_mm"]
     has_low_sill_note = rail_spec["has_low_sill_note"]
+    adjustments = []
+    rules = storey_graph.get("project_policy",{}).get("low_sill_rules",[])
     has_wall_mounted_handrail = rail_spec["has_wall_mounted_handrail"]
     # Cache clipped/parsed view contents once (huge speedup when typical floor view expands to 3+ storeys!)
     view_cache: Dict[str, Dict[str, Any]] = {}
@@ -2583,6 +2585,11 @@ def extract_architecture_all_storeys(
                 else parsed["openings"]
             )
 
+            for old,new in zip(parsed["openings"],openings_use):
+                if old["kind"]=="window" and (old["sill_mm"],old["height_mm"])!=(new["sill_mm"],new["height_mm"]):
+                    adjustments.append(dict(storey=skey,view=vid,mark=old.get("mark"),handle=old.get("handle"),
+                        source=old.get("sill_source"),before=[old["sill_mm"],old["height_mm"]],
+                        after=[new["sill_mm"],new["height_mm"]]))
             # Walls (with openings punched & sill/lintel walls filled)
             w_list = _build_walls_with_openings(parsed["wall_strips"], openings_use, z_bot, eff_top, skey, vid)
             walls_all.extend(w_list)
@@ -2651,7 +2658,7 @@ def extract_architecture_all_storeys(
                     parsed["clipped"], parsed["footprint"], railings_all, z_bot, skey, vid, rail_h_mm=win_rail_h
                 )
                 railings_all.extend(proj_rails)
-                if has_low_sill_note:
+                if has_low_sill_note and not (enabled("P16") and skey=="F1" and any(r["exclude_f1"] for r in rules)):
                     ls_rails = _extract_low_sill_window_guardrails(
                         openings_use if enabled("P15") else parsed["openings"],
                         parsed["footprint"], railings_all, z_bot, skey, vid, rail_h_mm=win_rail_h
@@ -2954,6 +2961,7 @@ def extract_architecture_all_storeys(
         railings_all = adjusted_railings
 
     return {
+        "window_adjustments": adjustments,
         "walls": walls_all,
         "doors": doors_all,
         "windows": windows_all,

@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import ezdxf
 from ezdxf.math import Matrix44, Vec3
 
-CACHE_VERSION = "scan_v4"
+CACHE_VERSION = "scan_v5"
 
 _RE_GBK = re.compile(r"\\M\+5([A-Fa-f0-9]{4})")
 _RE_MTEXT_CMD = re.compile(r"\\[A-Za-z][^;\\]*;")
@@ -434,11 +434,16 @@ def scan_dxf(
                 p2 = _xform_pt(m, a.defpoint3) if a.hasattr("defpoint3") else None
                 tp = _xform_pt(m, a.text_midpoint) if a.hasattr("text_midpoint") else None
                 dp = _xform_pt(m, a.defpoint) if a.hasattr("defpoint") else None
+                try:
+                    dim_factor = abs(float(e.override().get("dimlfac", 1.0)))
+                except (TypeError, ValueError, AttributeError, KeyError):
+                    dim_factor = 1.0
                 dimensions.append(
                     {
                         "handle": h,
                         "layer": layer,
                         "dimtype": int(getattr(a, "dimtype", 0) or 0) & 0x0F,
+                        "dimlfac": dim_factor,
                         "measurement": round(meas, 3) if meas is not None else None,
                         "text": ov,
                         "p1": p1,

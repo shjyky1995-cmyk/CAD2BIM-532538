@@ -34,9 +34,18 @@ def reconstruct_case(
     live_llm: bool = False,
     llm_config: Optional[LLMConfig] = None,
     stair_review: str = 'cross',
+    llm_mode: Optional[str] = None,
+    llm_auto_act: bool = False,
 ) -> Dict[str, Any]:
     """Automatically reconstruct an 8-category 3D BIM IFC4 model from a CAD problem directory."""
+    from cad2bim.policy import project_policy
+    from cad2bim.topology import inspect_model
+    from cad2bim.guards import enabled
     t0 = time.time()
+    mode = llm_mode or ("auto" if live_llm else "off")
+    if mode not in ("auto", "off", "full"):
+        raise ValueError("invalid llm mode")
+    live_llm = mode != "off"
     cdir = Path(case_dir)
     odir = Path(output_dir)
     odir.mkdir(parents=True, exist_ok=True)
@@ -60,6 +69,8 @@ def reconstruct_case(
     arch_views = discover_plan_views(arch_scan, master, "architecture")
     struct_views = discover_plan_views(struct_scan, master, "structure")
     arch_non_plan = discover_non_plan_views(arch_scan, master["rotation_deg"])
+
+    policy = project_policy(odir, md_text, arch_scan, struct_scan, llm_config or LLMConfig(), mode)
 
     # 3. Multi-storey elevation graph & door/window schedules
     storey_graph = build_storey_graph(
@@ -85,6 +96,8 @@ def reconstruct_case(
     storey_graph = build_storey_graph(
         arch_scan, struct_scan, arch_views, struct_views, arch_non_plan, spec, master["rotation_deg"]
     )
+
+    storey_graph["project_policy"] = policy["rules"]
 
     # 4. Structural vertical/framing extraction FIRST (columns & beams have zero arch dependency and enable
     #    cross-discipline architecture-structure clash avoidance such as window-head-to-beam-soffit alignment!)
@@ -152,8 +165,11 @@ def reconstruct_case(
         dup_suppressed=dup_suppressed,
         dw_schedule=dw_schedule,
     )
+    qa_report["topology"] = inspect_model(model_data)
+    qa_report["pile_candidates"] = storey_graph.get("pile_candidates",[])
+    qa_report["window_adjustments"] = arch_res.get("window_adjustments",[])
     qa_report["view_decisions"] = [
-        {k:v.get(k) for k in ("id","classification","local_levels","xrefs","excluded_insets","max_grid_residual_mm")}
+        {k:v.get(k) for k in ("id","classification","frame_z_mm","frame_candidate_mm","local_levels","xrefs","excluded_insets","max_grid_residual_mm")}
         for v in arch_views+struct_views if v.get("classification") or v.get("excluded_insets") or v.get("xrefs")]
     (odir / "diagnostics.json").write_text(json.dumps(qa_report, indent=2, ensure_ascii=False), encoding="utf-8")
 
@@ -186,7 +202,23 @@ def reconstruct_case(
         summary["stair_review"] = stair_report
 
     # 8. Optional model-agnostic Stage-2 LLM QA review (fed with deterministic QA report; offline by default)
-    summary["llm_review"] = run_optional_review(odir, summary, live=live_llm, config=llm_config)
+    summary["llm_mode"] = mode
+    summary["project_policy"] = policy
+    topology = qa_report["topology"]
+    needs_review = bool(qa_report.get("anomalies") or topology["separated"] or topology["stair_joints"]
+                        or topology["loose_beam_ends"] or topology["unverified_column_bases"])
+    summary["llm_review"] = run_optional_review(odir, summary, live=live_llm and (mode=="full" or needs_review), config=llm_config)
+    # Review tags are reversible, never mutate exported geometry or suppress raw QA observations.
+    actions = []
+    for action in summary["llm_review"].get("actions", []):
+        label = action["action"]
+        applied = llm_auto_act and label in ("request_human_review", "mark_expected_exception")
+        actions.append(dict(**action, applied=applied, group_index=int(action["id"][1:])-1))
+    summary["review_tags"] = [r for r in actions if r["applied"]]
+    decision_log = dict(mode=mode, L1=policy, L2=llm_stage1, L3=stair_report, L4=summary["llm_review"],
+                        actions=actions, views=qa_report["view_decisions"], columns=struct_notes,
+                        topology=topology["counts"], disabled=[f"P{i:02}" for i in range(1,23) if not enabled(f"P{i:02}")])
+    (odir/"decision_log.json").write_text(json.dumps(decision_log,indent=2,ensure_ascii=False),encoding="utf8")
     (odir / "summary.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
 
     return summary
