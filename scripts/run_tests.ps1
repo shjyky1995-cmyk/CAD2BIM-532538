@@ -2,6 +2,7 @@
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $suites = @(
     @{ Name = 'cad2bim core (40 tests)'; Path = 'CAD2BIM_Start\cad2bim\test_cad2bim.py' },
+    @{ Name = 'v0.6 regression'; Path = 'CAD2BIM_Start\cad2bim\test_v06.py' },
     @{ Name = 'workbench (8 tests)';     Path = 'CAD2BIM_Start\workbench\test_workbench.py' },
     @{ Name = 'stair_review (10 tests)'; Path = 'CAD2BIM_Start\workbench\test_stair_review.py' },
     @{ Name = 'v03 baseline (9 tests)';  Path = 'CAD2BIM_Start\v03\test_v03.py' }

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import re
+from cad2bim.guards import default_window_height, enabled
 from collections import Counter, defaultdict
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -749,6 +750,7 @@ def _extract_openings(
                     op["center"] = (0.5 * (op["p0"][0] + op["p1"][0]), 0.5 * (op["p0"][1] + op["p1"][1]))
                     op["width_mm"] = round(gap_w, 1)
 
+    default_h = default_window_height(dw_schedule) if enabled("P15") else 1800.0
     for oi, op in enumerate(all_openings):
         if oi in matched_op:
             continue
@@ -763,7 +765,7 @@ def _extract_openings(
             op["height_mm"] = round(storey_h_mm, 1)
             op["sill_mm"] = 0.0
         else:
-            op["height_mm"] = min(1800.0, storey_h_mm - 1100.0)
+            op["height_mm"] = min(default_h, storey_h_mm - 1100.0)
             op["sill_mm"] = 900.0
 
     # Prune unlabelled narrow interior partition/toilet stall doors (< 680mm wide without a door mark)
@@ -968,7 +970,11 @@ def _align_openings_to_overhead_beams(
                 op["sill_source"] = "beam_soffit"
         else:
             if sill + raw_h > best_soffit + 40.0:
-                if raw_h <= best_soffit + 20.0:
+                if enabled("P15") and not op.get("mark") and op.get("sill_source") == "default":
+                    # A guessed height cannot justify lowering a sill or adding a guard.
+                    op["height_mm"] = round(max(400.0, best_soffit - sill), 1)
+                    op["height_source"] = "default_clipped"
+                elif raw_h <= best_soffit + 20.0:
                     new_sill = max(0.0, round(best_soffit - raw_h, 1))
                     op["sill_mm"] = new_sill
                     op["height_mm"] = round(min(raw_h, best_soffit - new_sill), 1)
@@ -1823,9 +1829,10 @@ def _extract_stairs_and_stair_railings(
                     r_specs.append((f2_p0, f2_p1, f2_inner, c, s, 1, False))
                 else:
                     r_specs.append((f1_p0, f1_p1, f1_inner, c, s, 0, False))
+                joint = inner_in if enabled("P17") else 10.0
                 landing_rail_spec = (
-                    (round((f_left["u_hi"] + 10.0) * c - (v_hi if start_at_vlo else v_lo) * s, 2), round((f_left["u_hi"] + 10.0) * s + (v_hi if start_at_vlo else v_lo) * c, 2)),
-                    (round((f_right["u_lo"] - 10.0) * c - (v_hi if start_at_vlo else v_lo) * s, 2), round((f_right["u_lo"] - 10.0) * s + (v_hi if start_at_vlo else v_lo) * c, 2)),
+                    (round((f_left["u_hi"] + joint) * c - (v_hi if start_at_vlo else v_lo) * s, 2), round((f_left["u_hi"] + joint) * s + (v_hi if start_at_vlo else v_lo) * c, 2)),
+                    (round((f_right["u_lo"] - joint) * c - (v_hi if start_at_vlo else v_lo) * s, 2), round((f_right["u_lo"] - joint) * s + (v_hi if start_at_vlo else v_lo) * c, 2)),
                 ) if well_gap >= 80.0 else None
 
             stair_obj = {
@@ -2641,7 +2648,8 @@ def extract_architecture_all_storeys(
                 railings_all.extend(proj_rails)
                 if has_low_sill_note:
                     ls_rails = _extract_low_sill_window_guardrails(
-                        parsed["openings"], parsed["footprint"], railings_all, z_bot, skey, vid, rail_h_mm=win_rail_h
+                        openings_use if enabled("P15") else parsed["openings"],
+                        parsed["footprint"], railings_all, z_bot, skey, vid, rail_h_mm=win_rail_h
                     )
                     railings_all.extend(ls_rails)
 

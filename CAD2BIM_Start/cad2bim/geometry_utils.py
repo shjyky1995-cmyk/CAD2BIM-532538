@@ -109,13 +109,15 @@ def clip_view_entities(scan: Dict[str, Any], view: Dict[str, Any], margin_mm: fl
     hatches: List[Dict[str, Any]] = []
     for ht in scan["hatches"]:
         gloops = []
-        for lp in ht["loops"]:
+        flags = []
+        for idx, lp in enumerate(ht["loops"]):
             rlp = [rotate_xy(px, py, rot) for px, py in lp]
             if not any(bx0 <= px <= bx1 and by0 <= py <= by1 for px, py in rlp):
                 continue
+            flags.append(ht["path_type_flags"][idx] if ht.get("path_type_flags") else None)
             gloops.append([(round(px - ox, 3), round(py - oy, 3)) for px, py in rlp])
         if gloops:
-            hatches.append({"layer": ht["layer"], "pattern": ht["pattern"], "solid_fill": ht["solid_fill"], "loops": gloops, "handle": ht["handle"]})
+            hatches.append({"layer": ht["layer"], "pattern": ht["pattern"], "solid_fill": ht["solid_fill"], "loops": gloops, "path_type_flags": flags, "handle": ht["handle"]})
 
     solids: List[Tuple[List[Tuple[float, float]], str, str]] = []
     for pts, layer, h in scan["solids"]:

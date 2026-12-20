@@ -21,6 +21,7 @@ from cad2bim.geometry_utils import (
     pair_parallel_segments,
     polygon_to_valid_ring,
 )
+from cad2bim.guards import axis_symbol, column_consensus, enabled, foundation_beam
 from cad2bim.views import _parse_chinese_num
 
 # Broad, non-anchored structural layer matchers (fixes v03 overfitting & prelim Chinese layers!)
@@ -117,10 +118,21 @@ def _extract_column_polygons(clipped: Dict[str, Any], allow_generic_layers: bool
     for ht in clipped["hatches"]:
         if not is_col_layer(ht["layer"]):
             continue
-        for lp in ht["loops"]:
-            p = polygon_to_valid_ring(lp)
-            if p is not None:
-                accept_poly(p, ht["layer"], ht["handle"], "hatch")
+        rings = [polygon_to_valid_ring(lp) for lp in ht["loops"]]
+        flags = ht.get("path_type_flags") or [None] * len(rings)
+        for p, flag in zip(rings, flags):
+            if p is None:
+                continue
+            if enabled("P05"):
+                # Flags alone cannot distinguish a hole from an unflagged standalone ring.
+                if flag is not None and not flag & 1 and sum(
+                    other is not None and other.area > p.area and other.contains(p)
+                    for other in rings
+                ) % 2:
+                    continue
+                if axis_symbol(p, clipped):
+                    continue
+            accept_poly(p, ht["layer"], ht["handle"], "hatch")
     for s_pts, layer, h in clipped.get("solids", ()):
         if not is_col_layer(layer):
             continue
@@ -374,6 +386,7 @@ def extract_columns(
         if len(polys) >= 1:
             beam_plan_cols.append((zs, polys, sv["id"]))
 
+    extra_sources = None
     # Extract columns from dedicated struct_column views
     raw_spans: List[Tuple[float, float, List[Dict[str, Any]], str, int]] = []  # (z0, z1, polys, vid, priority)
     notes: List[Dict[str, Any]] = []
@@ -413,6 +426,32 @@ def extract_columns(
                         }
                     )
                     break
+        if not enlarged and enabled("P04") and sv.get("max_grid_residual_mm") is not None and sv["max_grid_residual_mm"] <= 50:
+            large = [i for i,p in enumerate(polys) if p["min_d"] >= 1000]
+            if large and extra_sources is None:
+                extra_sources = []
+                for scan, views, kind, family in (
+                    (struct_scan, struct_views, "struct_foundation", "base"),
+                    (arch_scan, arch_views, "arch_plan", "arch"),
+                ):
+                    for v in views:
+                        if v["view_kind"] == kind and v.get("max_grid_residual_mm") is not None and v["max_grid_residual_mm"] <= 50:
+                            extra_sources.append((family, v["id"], _extract_column_polygons(clip_view_entities(scan, v))))
+            if large:
+                allowed_arch = {vid for s in non_roof if z_rng[0]-500 <= s["struct_z_mm"] < z_rng[1]
+                                for vid in s.get("arch_view_ids", [])}
+                sources = [("frame", vid, pp) for zs,pp,vid in beam_plan_cols
+                           if any(z_rng[0]-500 <= z <= z_rng[1]+500 for z in zs)
+                           and any(v["id"] == vid and v.get("max_grid_residual_mm") is not None and v["max_grid_residual_mm"] <= 50 for v in struct_views)]
+                sources += [r for r in extra_sources if (r[0]=="base" and z_rng[0] <= 0) or r[1] in allowed_arch]
+                for idx in large:
+                    old = polys[idx]
+                    vote = column_consensus(old, sources)
+                    notes.append(dict(code="column_section_corrected" if vote else "column_section_review",
+                                      column_view=sv["id"], handle=old["handle"], bounds=old["poly"].bounds,
+                                      sources=vote[1] if vote else [], selected=vote[0]["poly"].bounds if vote else None))
+                    if vote:
+                        polys[idx] = dict(vote[0], handle=old["handle"])
         if not enlarged:
             raw_spans.append((z_rng[0], z_rng[1], polys, sv["id"], 10))
 
@@ -1424,7 +1463,7 @@ def extract_slabs_and_foundations(
 
         # (a) Closed polylines on foundation layers or enclosing ground column centers
         for pts, layer, lt, h in clipped["closed_polys"]:
-            if _RE_FDN_EXCLUDE.search(layer) or _RE_COL_LAYER.search(layer):
+            if _RE_FDN_EXCLUDE.search(layer) or _RE_COL_LAYER.search(layer) or foundation_beam(layer):
                 continue
             p = polygon_to_valid_ring(pts)
             if p is not None:
@@ -1433,7 +1472,7 @@ def extract_slabs_and_foundations(
         # (b) Polygonize loose segments on explicit foundation layers (handles exploded footings like P-1 / S-独立基础!)
         fdn_segs_by_layer: Dict[str, List[LineString]] = defaultdict(list)
         for x1, y1, x2, y2, layer, lt, h in clipped["segments"]:
-            if _RE_FDN_EXCLUDE.search(layer) or _RE_COL_LAYER.search(layer):
+            if _RE_FDN_EXCLUDE.search(layer) or _RE_COL_LAYER.search(layer) or foundation_beam(layer):
                 continue
             if _RE_FDN_LAYER.search(layer) and math.hypot(x2 - x1, y2 - y1) <= 15000.0:
                 fdn_segs_by_layer[layer].append(LineString([(round(x1, 1), round(y1, 1)), (round(x2, 1), round(y2, 1))]))
@@ -1447,7 +1486,7 @@ def extract_slabs_and_foundations(
 
         # (c) Circular piles / drilled shafts / round footings drawn as DXF CIRCLE entities on foundation layers
         for cx, cy, r, layer, h in clipped["circles"]:
-            if _RE_FDN_EXCLUDE.search(layer) or _RE_COL_LAYER.search(layer):
+            if _RE_FDN_EXCLUDE.search(layer) or _RE_COL_LAYER.search(layer) or foundation_beam(layer):
                 continue
             if _RE_FDN_LAYER.search(layer) and 250.0 <= r <= 3000.0:
                 ang_step = 2.0 * math.pi / 24.0

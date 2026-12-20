@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import ezdxf
 from ezdxf.math import Matrix44, Vec3
 
-CACHE_VERSION = "scan_v3"
+CACHE_VERSION = "scan_v4"
 
 _RE_GBK = re.compile(r"\\M\+5([A-Fa-f0-9]{4})")
 _RE_MTEXT_CMD = re.compile(r"\\[A-Za-z][^;\\]*;")
@@ -457,6 +457,7 @@ def scan_dxf(
                     ocs = e.ocs()
                     elev = float(getattr(a, "elevation", Vec3(0, 0, 0)).z) if a.hasattr("elevation") else 0.0
                     loops: List[List[Tuple[float, float]]] = []
+                    flags = []
                     for bp in e.paths:
                         pts_loop: List[Tuple[float, float]] = []
                         bp_name = type(bp).__name__
@@ -492,6 +493,7 @@ def scan_dxf(
                                         pts_loop.append(_xform_pt(m, ocs.to_wcs(Vec3(cx + r * math.cos(ang), cy + r * math.sin(ang), elev))))
                         if len(pts_loop) >= 3:
                             loops.append(pts_loop)
+                            flags.append(int(bp.path_type_flags))
                             if bbox_acc is not None:
                                 for px, py in pts_loop:
                                     _update_bbox(bbox_acc, px, py)
@@ -503,6 +505,7 @@ def scan_dxf(
                                 "pattern": decode_cad_text(getattr(a, "pattern_name", "") or ""),
                                 "solid_fill": bool(getattr(a, "solid_fill", 0)),
                                 "loops": loops,
+                                "path_type_flags": flags,
                             }
                         )
                 except Exception:

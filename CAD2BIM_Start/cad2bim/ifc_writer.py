@@ -6,6 +6,7 @@ stepped 3D stair flights + landings aggregated under IfcStair, and horizontal/sl
 from __future__ import annotations
 
 import math
+from cad2bim.guards import enabled
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -348,7 +349,8 @@ def write_ifc_model(
     for i, r_item in enumerate(model_data.get("railings", [])):
         p0, p1 = r_item["p0"], r_item["p1"]
         run_len = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
-        if run_len < 150.0:
+        min_run = 50.0 if enabled("P17") and r_item.get("via") == "stair_landing" else 150.0
+        if run_len < min_run:
             continue
         z0, z1 = float(r_item["z0"]), float(r_item["z1"])
         h_rail = float(r_item.get("height_mm", 1050.0))
