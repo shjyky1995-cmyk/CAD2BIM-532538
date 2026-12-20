@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CAD2BIM · 3D 验收工作台</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+ <svg width="32" height="34" viewBox="0 0 32 34" fill="none" stroke="currentColor" stroke-width="2"><path d="m16 2 14 8-14 8L2 10zM2 10v14l14 8 14-8V10M16 18v14M2 17l14 8 14-8"/><path fill="#55d4ca" stroke="none" d="m16 5 9 5-9 5-9-5z"/></svg>
+ <strong>CAD2BIM</strong><span class="title">3D 验收与调试</span>
+ <span class="grow"></span><span id="state">本地工作台</span>
+ <button id="quick" disabled title="使用 DeepSeek 官方接口运行当前题，样题同时评测，会产生 API 费用">Flash 试跑 · 计费</button>
+ <button id="runOpen" class="primary">▷　运行实例</button>
+ <button id="export">↓　导出问题清单</button>
+</header>
+<nav>
+ <label>成果目录 <select id="root"></select></label>
+ <label>数据集 <select id="dataset"><option value="sample">样题 · sample</option><option value="preliminary">初赛 · preliminary</option></select></label>
+ <label>题号 <select id="case"></select></label>
+ <label id="fileLabel" hidden>模型<select id="file"></select></label>
+ <button id="reload" title="重新扫描输出目录">↻ 刷新</button>
+ <span class="grow"></span>
+ <label id="refLabel"><input type="checkbox" id="ref"> <i></i> 叠加参考模型</label>
+</nav>
+<main>
+ <aside id="layers">
+  <h3>构件分类 <button id="allCats" class="link">全部显示</button></h3>
+  <div id="cats"></div>
+  <h3>楼层筛选 <button id="allLevels" class="link">全选</button></h3>
+  <div id="levels"></div>
+  <p class="dim">独显后再点一次可恢复。<br>楼层按 IFC 空间归属筛选。</p>
+ </aside>
+ <section id="scene">
+  <div id="canvas"></div>
+  <div class="camera"><button data-view="iso" class="active">轴测</button><button data-view="top">顶视</button><button data-view="front">前视</button><button data-view="side">侧视</button><button data-view="reset">↺ 重置</button></div>
+  <div id="badge"></div>
+  <div id="loading">读取模型中…</div>
+  <div id="props" hidden></div>
+  <div class="slice">
+   <span>水平剖切 Z</span><input id="cut" aria-label="水平剖切 Z" type="range" step="1">
+   <output id="cutValue"></output><button id="noCut" class="link">还原</button>
+  </div>
+  <div class="hint">左键旋转　·　右键平移　·　滚轮缩放　·　单击查看构件</div>
+ </section>
+ <aside id="inspector">
+  <div class="tabs">
+   <button data-page="qa" class="active">诊断</button><button data-page="llm">模型复核</button><button data-page="compare">对比</button><button data-page="notes" id="notesTab">记录</button>
+  </div>
+  <div id="scroll">
+   <article id="qa"></article>
+   <article id="llm" hidden></article>
+   <article id="compare" hidden>
+    <h2>同题运行对比</h2>
+    <p class="dim">选择两个成果目录，查看构件数量、分数、视图分类与楼层绑定的差异。</p>
+    <label>左侧成果<select id="left"></select></label>
+    <label>右侧成果<select id="right"></select></label>
+    <div id="diff"></div>
+   </article>
+   <article id="notes" hidden>
+    <h2>人工复核记录</h2>
+    <p class="dim">在模型中点击构件并勾选，或在诊断页勾选视图。记录按成果、数据集和题号保存在本机浏览器。</p>
+    <div id="flagged"></div>
+    <label>观察备注<textarea id="note" rows="7" placeholder="例如，二层北侧窗顶与梁相交，需检查洞口高度…"></textarea></label>
+    <button class="primary" id="saveMd">↓　导出问题清单</button>
+   </article>
+  </div>
+ </aside>
+</main>
+<dialog id="runner">
+ <div class="dialogTitle"><h2>运行实例</h2><button class="link" id="close">✕</button></div>
+ <form id="form">
+  <div class="two"><label>数据集<select id="runSet"><option value="sample">样题 · sample</option><option value="preliminary">初赛 · preliminary</option></select></label>
+  <label>题号<select id="runCase"></select></label></div>
+  <label>新建输出目录 · 相对于 CAD2BIM_Start/local<input id="out" type="text" placeholder="留空自动创建 workbench_runs/时间戳_模式"></label>
+  <label id="evalLine"><input id="evaluate" type="checkbox"> 同时进行 8 类 3D 评测</label>
+  <label id="zipLine"><input id="package" type="checkbox"> 打包 submission.zip 并预检（仅初赛全集）</label>
+  <label>建模模式<select id="mode"><option value="offline">离线纯几何</option><option value="live">开启两阶段大模型</option></select></label>
+  <section id="config" hidden>
+   <div class="two"><label>Provider<select id="provider"></select></label><label>Model<input id="model" type="text"></label></div>
+   <p id="flashInfo" class="dim">DeepSeek V4.1 Flash 1214 · 官方滚动别名 · 主流程高强度思考，楼梯低强度 · JSON 输出</p>
+   <label>Base URL<input id="base_url" type="text" autocomplete="off"></label>
+   <label>API Key 环境变量名 <span id="keyState"></span><input id="api_key_env" type="text" autocomplete="off" spellcheck="false"></label>
+   <label>楼梯专项复核<select id="stairs"><option value="cross">踏步说明 + 建筑与结构尺寸复核</option><option value="text">仅踏步说明 · 对照实验</option><option value="off">关闭 · 原两阶段流程</option></select></label>
+   <p class="dim">有可复核的双跑梯时，专项复核会增加一次请求。图纸证据不足时保留原几何。</p>
+   <p class="warn">请勿粘贴密钥。运行将向所选端点发送 CAD 图名、图层摘要和 QA 事实，可能产生费用。仅使用可信地址，公网请用 HTTPS。阶段一对暗柱的判别仍需复核。</p>
+  </section>
+  <div class="row"><span id="jobState"></span><button class="primary" id="start">开始运行</button></div>
+ </form>
+ <pre id="log">任务日志将显示在这里，关闭面板后仍会继续运行。</pre>
+</dialog>
+<div id="toast" hidden></div>
+<script type="module" src="/app.js"></script>
+</body></html>

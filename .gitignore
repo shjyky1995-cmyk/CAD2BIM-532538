@@ -1,0 +1,43 @@
+# Competition datasets & raw archives (NEVER commit to Git)
+AI4E-2026-sample-cad2bim/
+AI4E-2026-preliminary-cad2bim/
+downloads/
+*.zip
+*.dxf
+*.dwg
+*.ifc
+*.ifczip
+
+# Local run outputs, caches, screenshots, logs
+CAD2BIM_Start/local/
+local/
+*.log
+*.err
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+build/
+
+# Secrets & environment files
+.env
+.env.*
+*.key
+*.pem
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo

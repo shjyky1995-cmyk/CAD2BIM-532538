@@ -1,0 +1,25 @@
+<!doctype html><html lang="zh-CN"><meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1"><title>CAD2BIM · 墙柱截面核验</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf2f6;color:#162e41;font:15px/1.65 "Microsoft Yahei",sans-serif}main{max-width:1360px;margin:auto;padding:25px 4vw}header,nav,.key,.numbers{display:flex;align-items:center;gap:15px;flex-wrap:wrap}header{justify-content:space-between}b{color:#087f83;letter-spacing:.08em}h1{font-size:27px;margin:5px 0}p{margin:6px 0;color:#4e687c}section,details{background:white;border-radius:10px;border:1px solid #dbe5ed;margin:15px 0;padding:18px}label{color:#536779}select,button{margin-left:6px;border-radius:6px;background:#f7fafc;border:1px solid #bcd1dd;font:inherit;color:#132d42;padding:6px 10px;cursor:pointer}button{background:#163d54;color:white}svg{display:block;width:100%;height:55vh;min-height:320px;touch-action:none;background:#f7fafc;cursor:grab;border:1px solid #e7eef3}.numbers{justify-content:space-between;margin:15px 0}.numbers strong{display:block;font-size:24px;font-variant-numeric:tabular-nums}.key{padding:8px 0}.key span:before{display:inline-block;content:'';height:11px;width:11px;margin-right:6px;background:var(--c)}.key small{margin-left:auto;color:#586f7f}summary{font-weight:bold;cursor:pointer}.wrap{overflow:auto}table{font-size:14px;width:100%;white-space:nowrap;border-collapse:collapse;text-align:right}th,td{padding:8px;border-bottom:1px solid #e3ebf1}th{background:#f3f7fa}td:first-child,th:first-child{text-align:left}footer{font-size:13px;color:#4d6675}@media(max-width:680px){main{padding:12px}section{padding:10px}nav{gap:7px}.numbers strong{font-size:19px}.numbers div{min-width:28%}svg{height:44vh}h1{font-size:22px}}</style>
+<main><header><div><b>CAD2BIM　/　个人探索 0.2</b><h1>墙柱水平截面对照</h1></div><div>5 道公开样题　·　30 张图纸清单</div></header><p>按面积比较试验 IFC 与参考 IFC。各构件采用统一 2.5 m 试验高度，未扣除完整门窗洞口，结果仅用于定位平面偏差。</p>
+<section><nav><label>样题<select id="case"></select></label><label>构件<select id="kind"><option value="wall">墙</option><option value="column">柱</option></select></label><label>高度<select id="z"><option>300</option><option selected>1000</option><option>2300</option></select> mm</label><label>版本<select id="mode"><option value="fused">融合复核后</option><option value="preview">仅建筑图</option></select></label><button id="reset">全图</button></nav><div class="numbers" id="stats"></div>
+<svg id="plan" xmlns="http://www.w3.org/2000/svg" aria-label="墙柱截面多建漏建对比"></svg>
+<div class="key"><span style="--c:#137d80">重合</span><span style="--c:#ea6849">漏建</span><span style="--c:#5656cb">多建</span><small>滚轮缩放，拖动平移。极小偏差请放大查看。</small></div><p id="hint"></p></section>
+<details open><summary>各题截面重合度（IoU）</summary><p>交集面积 ÷ 并集面积，未加位置容差。表格随高度切换，拆分件数不作为评分依据。</p><div class="wrap"><table id="perf"></table></div></details>
+<details><summary>30 张图纸的图层、图块、线型与代理记录</summary><p>统计模型空间及递归展开后的实例。单位码 0 按题面毫米读取。块种为不同块名数，深度包含块属性。TCH 类为类表注册项，代理对象和代理实体分别计数。</p><div class="wrap"><table id="audit"></table></div></details><footer>离线复核 · 仅供授权环境使用。所有样题参与了规则开发，结果不能推算初赛分数。</footer></main>
+<script>
+const [qa,inventory]=%%DATA%%;
+const $=x=>document.getElementById(x),plan=$('plan'),keys=Object.keys(qa),pct=n=>(100*n).toFixed(2)+'%',row=(a,t='td')=>'<tr>'+a.map(x=>'<'+t+'>'+x+'</'+t+'>').join('')+'</tr>';
+$('case').innerHTML=keys.map(k=>'<option>'+k+'</option>').join('');$('case').value='002';
+$('audit').innerHTML=row(['题目','专业','单位码','块种','深度','图层','线型','直线','多段线','TCH 类','代理实体','代理对象'],'th')+inventory.map(a=>row(a)).join('');
+let bounds,start;function set(v){bounds=v;plan.setAttribute('viewBox',v.join(' '))}
+function render(){let [id,k,z,m]=['case','kind','z','mode'].map(x=>$(x).value),u=qa[id][m][k][z],v=u.metrics;
+$('stats').innerHTML=[['重合度',pct(v.iou)],['漏建面积',v.missing_m2.toFixed(3)+' m²'],['多建面积',v.extra_m2.toFixed(3)+' m²'],['试验件数',v.n_candidate],['参考件数',v.n_reference]].map(([a,b])=>'<div>'+a+'<strong>'+b+'</strong></div>').join('');
+plan.innerHTML=u.paths.map((d,i)=>'<path fill-rule="evenodd" fill="'+['#137d80','#ea6849','#5656cb'][i]+'" d="'+d+'"/>').join('');set(u.bounds);
+$('hint').textContent=({'001':'首层的轴网可与题面给出的绝对坐标交叉核对。','002':'切换版本可查看轴网下方孤立墙段的变化。','003':'重点看内墙漏建及转角，柱截面重合不表示高度正确。','004':'结构图分区，只有部分柱得到两张结构图的共同支持。','005':'两个结构视图的柱中心存在一致的横向偏移，已用建筑图复核。'})[id];
+$('perf').innerHTML=row(['样题','柱 · 建筑','柱 · 融合','墙 · 建筑','墙 · 融合'],'th')+keys.map(i=>row([i,...['column','wall'].flatMap(t=>['preview','fused'].map(s=>pct(qa[i][s][t][z].metrics.iou)))])).join('')}
+document.querySelectorAll('select').forEach(el=>el.onchange=render);$('reset').onclick=render;
+function world(e){return new DOMPoint(e.clientX,e.clientY).matrixTransform(plan.getScreenCTM().inverse())}
+plan.onwheel=e=>{e.preventDefault();let p=world(e),[x,y,w,h]=bounds,s=e.deltaY>0?1.22:.82;if(w*s<150||w*s>500000)return;set([p.x+(x-p.x)*s,p.y+(y-p.y)*s,w*s,h*s])};
+plan.onpointerdown=e=>{start=world(e);plan.setPointerCapture(e.pointerId)};plan.onpointermove=e=>{if(!start)return;let p=world(e),[x,y,w,h]=bounds;set([x+start.x-p.x,y+start.y-p.y,w,h])};plan.onlostpointercapture=()=>start=null;render()
+</script></html>
